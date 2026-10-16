@@ -1,0 +1,17 @@
+# lingkungan dan cache Python
+venv/
+__pycache__/
+*.pyc
+
+# foto (besar; dataset pihak lain belum jelas lisensinya)
+dataset_busuk/
+data/foto/
+
+# bisa dibuat ulang dari kode
+model/
+
+# kolase foto dari dataset pihak lain
+hasil/contoh_Day-*.jpg
+hasil/kelompok_img101.jpg
+hasil/gaya_foto.jpg
+hasil/preprocessing_contoh.png
