@@ -31,7 +31,10 @@ if berkas is None:
     st.info("Unggah foto tempe untuk memulai.")
 else:
     data_byte = np.frombuffer(berkas.getvalue(), np.uint8)
-    bgr = cv2.imdecode(data_byte, cv2.IMREAD_COLOR)
+    try:
+        bgr = cv2.imdecode(data_byte, cv2.IMREAD_COLOR) if data_byte.size > 0 else None
+    except cv2.error:
+        bgr = None
     if bgr is None:
         st.error("File tidak bisa dibaca sebagai gambar.")
     else:
