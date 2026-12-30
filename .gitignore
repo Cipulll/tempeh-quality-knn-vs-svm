@@ -1,3 +1,4 @@
+
 # lingkungan dan cache Python
 venv/
 __pycache__/
@@ -16,3 +17,6 @@ hasil/kelompok_img101.jpg
 hasil/gaya_foto.jpg
 hasil/preprocessing_contoh.png
 dataset_sendiri/
+.env
+.env.*
+!.env.example
