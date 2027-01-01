@@ -1,33 +1,34 @@
-import os
+"""Buat ulang model dari fitur/fitur.csv tanpa perlu foto dataset.
+
+Berguna setelah clone repo: model/*.joblib tidak disimpan di Git,
+tetapi fitur hasil ekstraksi disimpan, jadi aplikasi bisa langsung
+dijalankan setelah skrip ini.
+"""
+
 import joblib
 import pandas as pd
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
-from sklearn.neighbors import KNeighborsClassifier
-from sklearn.svm import SVC
-from sklearn.metrics import accuracy_score
 
-df = pd.read_csv("fitur/fitur_split.csv")
-FITUR = ["H_mean", "H_std", "S_mean", "S_std", "V_mean", "V_std",
-         "contrast", "correlation", "energy", "homogeneity"]
-os.makedirs("model", exist_ok=True)
+from config import FITUR_CSV, KOLOM_FITUR, MODEL_DIR, SKENARIO
+from model import bagi_data, buat_model, xy
 
-for skenario in ["70_30", "80_20", "90_10"]:
-    kol = "split_" + skenario
-    latih = df[df[kol] == "latih"]
-    uji = df[df[kol] == "uji"]
-    for nama in ["KNN", "SVM"]:
-        if nama == "KNN":
-            clf = KNeighborsClassifier(n_neighbors=5, metric="euclidean")
-        else:
-            clf = SVC(kernel="rbf", C=1.0, gamma="scale")
-        pipa = Pipeline([("scaler", StandardScaler()), ("model", clf)])
-        pipa.fit(latih[FITUR], latih["kelas"])
 
-        path = f"model/{nama}_{skenario}.joblib"
-        joblib.dump({"pipeline": pipa, "fitur": FITUR}, path)
+def main() -> None:
+    if not FITUR_CSV.exists():
+        raise SystemExit(
+            f"{FITUR_CSV} tidak ditemukan. Jalankan pipeline.py dulu.")
+    df = pd.read_csv(FITUR_CSV)
+    MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    for skenario, proporsi_uji in SKENARIO.items():
+        latih, _uji = bagi_data(df, proporsi_uji)
+        x_latih, y_latih = xy(latih)
+        for nama_model, model in buat_model().items():
+            model.fit(x_latih, y_latih)
+            tujuan = MODEL_DIR / f"{nama_model}_{skenario.replace(':', '_')}.joblib"
+            joblib.dump({"pipeline": model, "fitur": KOLOM_FITUR,
+                         "kelas": sorted(y_latih.unique())}, tujuan)
+            print(f"[ok] {tujuan.name} dilatih dari {len(latih)} data")
+    print("Selesai. Jalankan aplikasi: streamlit run app.py")
 
-        # Cek: muat ulang dari file, lalu uji pada data uji
-        muat = joblib.load(path)["pipeline"]
-        akurasi = accuracy_score(uji["kelas"], muat.predict(uji[FITUR]))
-        print(f"{path} tersimpan | akurasi uji setelah dimuat ulang: {akurasi:.3f}")
+
+if __name__ == "__main__":
+    main()

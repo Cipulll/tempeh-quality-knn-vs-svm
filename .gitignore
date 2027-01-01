@@ -1,22 +1,15 @@
-
 # lingkungan dan cache Python
 venv/
 __pycache__/
 *.pyc
 
-# foto (besar; dataset pihak lain belum jelas lisensinya)
-dataset_busuk/
-data/foto/
+# foto dataset tidak disimpan di repo (ukuran besar, lisensi sumber)
+dataset/
 
-# bisa dibuat ulang dari kode
+# model bisa dibuat ulang dengan simpan_model.py / pipeline.py
 model/
 
-# kolase foto dari dataset pihak lain
-hasil/contoh_Day-*.jpg
-hasil/kelompok_img101.jpg
-hasil/gaya_foto.jpg
-hasil/preprocessing_contoh.png
-dataset_sendiri/
+# rahasia
 .env
 .env.*
 !.env.example
