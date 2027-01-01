@@ -26,7 +26,14 @@ st.warning(
 
 def baca_csv(nama):
     path = HASIL_DIR / nama
-    return pd.read_csv(path) if path.exists() else None
+    if not path.exists():
+        return None
+    try:
+        return pd.read_csv(path)
+    except Exception:
+        st.warning(f"hasil/{nama} tidak terbaca; jalankan ulang "
+                   "python pipeline.py.")
+        return None
 
 
 ringkasan = baca_csv("ringkasan_dataset.csv")
@@ -65,6 +72,10 @@ grafik = HASIL_DIR / "grafik_perbandingan.png"
 if grafik.exists():
     st.image(str(grafik), caption="Accuracy KNN vs SVM per skenario",
              width='stretch')
+else:
+    st.caption(
+        "Grafik perbandingan (PNG) dibuat pipeline di lokal dan tidak "
+        "disimpan di repo; tabel di atas adalah acuan angkanya.")
 
 per_kelas = baca_csv("metrik_per_kelas.csv")
 if per_kelas is not None:
@@ -93,6 +104,10 @@ for wadah, nama_model in zip(kolom_cm, ("KNN", "SVM")):
             f"confusion_matrix_{nama_model}_{skenario.replace(':', '_')}.png")
         if gambar.exists():
             st.image(str(gambar), width='stretch')
+        elif cm is None:
+            st.warning(
+                f"Confusion matrix {nama_model} skenario {skenario} "
+                "belum ada. Jalankan python pipeline.py.")
 
 st.divider()
 st.caption(

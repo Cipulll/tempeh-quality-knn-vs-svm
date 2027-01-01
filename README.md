@@ -100,7 +100,9 @@ pipeline.py                  ekstraksi, pelatihan, evaluasi tiga skenario
 simpan_model.py              buat ulang model dari fitur/fitur.csv
 fitur/fitur.csv              200 citra x 10 fitur (hasil ekstraksi)
 hasil/                       perbandingan, metrik per kelas,
-                             confusion matrix, grafik, laporan
+                             confusion matrix (CSV), laporan;
+                             grafik/CM PNG dibuat pipeline di lokal,
+                             tidak disimpan di repo
 dataset/                     foto (tidak disimpan di repo)
 model/                       model terlatih (dibuat ulang, tidak di repo)
 ```
@@ -125,3 +127,23 @@ struktur repo. Penghapusan berkas lama menyusul.
   arahan pembimbing.
 - Parameter model memakai nilai baku yang ditetapkan di muka
   (KNN k = 5; SVM RBF C = 1,0 gamma = scale), belum di-tuning.
+- Skenario 70:30 pada data saat ini menghasilkan 138 latih : 62 uji
+  (bukan tepat 140:60) karena pembagian menghormati grup sesi
+  pemotretan; skenario 80:20 dan 90:10 tepat 160:40 dan 180:20.
+  Jumlah latih/uji sebenarnya selalu tercantum di
+  `hasil/perbandingan.csv`.
+- Audit QA 1 Januari 2027 menemukan foto duplikat di dataset
+  sementara: duplikat persis `belum_matang_002.jpg` =
+  `belum_matang_054.jpg` dan `matang_010.jpg` = `matang_011.jpg`,
+  serta pasangan yang sama dalam orientasi berbeda
+  (`belum_matang_001/003`, `matang_007/008`, diduga juga
+  `matang_002/009`). Pasangan `matang_007` (uji) dan `matang_008`
+  (latih) terpisah pada skenario 70:30 dan 80:20, sehingga ada
+  kebocoran satu citra uji. Angka hasil saat ini **belum** diubah;
+  deduplikasi/penggabungan grup duplikat perlu diputuskan bersama
+  pembimbing sebelum hasil akhir Bab IV, karena mengubah pembagian
+  data dan seluruh angka. `pipeline.py` kini memperingatkan
+  duplikat persis setiap kali dijalankan.
+- Aplikasi menolak unggahan di atas 20 MB atau 50 megapiksel dan
+  memperingatkan gambar sangat kecil; foto bukan tempe tetap
+  ditebak salah satu kelas yang ada (tidak ada penolakan otomatis).

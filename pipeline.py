@@ -18,6 +18,7 @@ Contoh:
 """
 
 import argparse
+import hashlib
 import os
 from pathlib import Path
 
@@ -55,37 +56,60 @@ def kumpulkan_fitur(dataset_dir: Path) -> pd.DataFrame:
     Kelas yang foldernya kosong/tidak ada (saat ini: busuk) dilewati
     dengan catatan, bukan dianggap error.
     """
+    # Kunci manifest memakai (kelas, file) bila kolom kelas tersedia,
+    # agar nama berkas yang sama di dua kelas tidak tertukar.
     manifest = {}
     berkas_manifest = dataset_dir / "manifest.csv"
     if berkas_manifest.exists():
         m = pd.read_csv(berkas_manifest)
         if {"file", "original_file"} <= set(m.columns):
-            manifest = dict(zip(m["file"], m["original_file"]))
+            if "kelas" in m.columns:
+                manifest = {(str(k), str(f)): o for k, f, o in
+                            zip(m["kelas"], m["file"], m["original_file"])}
+            else:
+                manifest = {(None, str(f)): o for f, o in
+                            zip(m["file"], m["original_file"])}
 
     baris, dilewati = [], []
+    sidik_jari = {}
     for kelas in KELAS:
         folder = dataset_dir / kelas
         berkas = sorted(
-            p for p in folder.glob("*") if p.suffix.lower() in EKSTENSI_GAMBAR
+            p for p in folder.glob("*")
+            if p.is_file() and p.suffix.lower() in EKSTENSI_GAMBAR
         ) if folder.is_dir() else []
         if not berkas:
             print(f"[catatan] kelas '{kelas}' belum ada foto, dilewati.")
             continue
+        terproses = 0
         for path in berkas:
             citra = baca_citra(path)
             if citra is None:
                 dilewati.append(str(path))
                 continue
-            nama_asli = manifest.get(path.name, path.name)
+            # Catat duplikat persis (isi berkas identik): foto yang sama
+            # dua kali dapat bocor antara data latih dan uji.
+            sidik = hashlib.md5(path.read_bytes()).hexdigest()
+            sidik_jari.setdefault(sidik, []).append(f"{kelas}/{path.name}")
+            nama_asli = manifest.get(
+                (kelas, path.name),
+                manifest.get((None, path.name), path.name))
             baris.append({
                 "file": path.name,
                 "kelas": kelas,
                 "grup": grup_dari_nama(str(nama_asli), kelas),
                 **ekstrak_fitur(citra),
             })
-        print(f"[ok] {kelas}: {len(berkas)} foto diproses")
+            terproses += 1
+        print(f"[ok] {kelas}: {terproses} dari {len(berkas)} foto diproses")
     if dilewati:
         print(f"[peringatan] {len(dilewati)} berkas tidak terbaca: {dilewati}")
+    duplikat = [v for v in sidik_jari.values() if len(v) > 1]
+    if duplikat:
+        print("[peringatan] foto duplikat persis ditemukan "
+              "(pertimbangkan deduplikasi sebelum hasil akhir):")
+        for kelompok in duplikat:
+            print(f"  - {', '.join(kelompok)}")
     if not baris:
         raise SystemExit(f"Tidak ada foto ditemukan di {dataset_dir}")
     return pd.DataFrame(baris)
@@ -123,6 +147,17 @@ def evaluasi(dataset_dir: Path) -> pd.DataFrame:
     df.to_csv(FITUR_CSV, index=False, encoding="utf-8")
 
     kelas_ada = [k for k in KELAS if k in set(df["kelas"])]
+    if len(kelas_ada) < 2:
+        raise SystemExit(
+            "Klasifikasi membutuhkan minimal dua kelas berisi foto; "
+            f"yang ditemukan hanya: {kelas_ada or 'tidak ada'}.")
+    jumlah_per_kelas = df["kelas"].value_counts()
+    terlalu_sedikit = [k for k in kelas_ada if jumlah_per_kelas[k] < 10]
+    if terlalu_sedikit:
+        raise SystemExit(
+            "Kelas berikut fotonya terlalu sedikit untuk skenario "
+            f"90:10 dan KNN k=5: {terlalu_sedikit} "
+            f"({jumlah_per_kelas.to_dict()}). Tambah foto dulu.")
     ringkasan = (
         df.groupby("kelas").size().reindex(kelas_ada)
         .rename("jumlah_citra").reset_index()
@@ -135,6 +170,14 @@ def evaluasi(dataset_dir: Path) -> pd.DataFrame:
     baris_perbandingan, baris_per_kelas, laporan = [], [], []
     for skenario, proporsi_uji in SKENARIO.items():
         latih, uji = bagi_data(df, proporsi_uji)
+        if set(latih["kelas"]) != set(kelas_ada) \
+                or set(uji["kelas"]) != set(kelas_ada):
+            raise SystemExit(
+                f"Skenario {skenario}: pembagian group-aware tidak "
+                "menghasilkan semua kelas di data latih dan uji "
+                f"(latih {sorted(set(latih['kelas']))}, "
+                f"uji {sorted(set(uji['kelas']))}). Grup foto terlalu "
+                "besar/sedikit; periksa kolom grup di fitur.csv.")
         x_latih, y_latih = xy(latih)
         x_uji, y_uji = xy(uji)
         print(f"\nSkenario {skenario}: latih {len(latih)} "

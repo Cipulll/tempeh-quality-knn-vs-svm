@@ -1,11 +1,13 @@
 # Dependensi inti sesuai proposal: OpenCV, NumPy, scikit-learn, Matplotlib,
-# ditambah scikit-image (GLCM), pandas (tabel hasil), Streamlit (antarmuka),
-# dan joblib (menyimpan model).
+# ditambah scikit-image (GLCM), pandas (tabel hasil), Streamlit
+# (antarmuka; >=1.45 karena memakai width="stretch"), Pillow (memeriksa
+# header/dimensi gambar unggahan), dan joblib (menyimpan model).
 numpy>=1.26
 opencv-python-headless>=4.8
 scikit-image>=0.22
 scikit-learn>=1.4
 pandas>=2.0
 matplotlib>=3.8
-streamlit>=1.32
+streamlit>=1.45
+Pillow>=10.0
 joblib>=1.3

@@ -37,3 +37,11 @@ KOLOM_FITUR = [
     "contrast", "correlation", "energy", "homogeneity",
 ]
 EKSTENSI_GAMBAR = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
+
+# Batas unggah aplikasi: foto dataset terbesar sekitar 2,8 MB / 12 MP,
+# jadi batas ini longgar untuk foto HP tetapi menolak berkas raksasa
+# (termasuk gambar kecil yang mengembang sangat besar saat didekode).
+MAKS_UKURAN_BERKAS = 20 * 1024 * 1024  # 20 MB
+MAKS_SISI_PIKSEL = 12_000
+MAKS_TOTAL_PIKSEL = 50_000_000  # 50 MP
+MIN_SISI_DISARANKAN = 32  # di bawah ini hasil tebakan sangat tidak andal

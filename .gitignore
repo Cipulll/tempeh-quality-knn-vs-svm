@@ -13,3 +13,6 @@ model/
 .env
 .env.*
 !.env.example
+
+# rahasia Streamlit lokal
+.streamlit/secrets.toml

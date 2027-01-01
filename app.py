@@ -21,17 +21,40 @@ from config import (
     HASIL_DIR,
     KOLOM_FITUR,
     LABEL_TAMPIL,
+    MAKS_UKURAN_BERKAS,
+    MIN_SISI_DISARANKAN,
     MODEL_DIR,
     SKENARIO,
 )
-from fitur import ekstrak_fitur
-from model import bagi_data, buat_model, xy
+from fitur import CitraTidakValid, dekode_citra_bytes, ekstrak_fitur
+from model import bagi_data, buat_model, kelas_terurut, xy
 
 st.set_page_config(
     page_title="Klasifikasi Mutu Visual Tempe — KNN vs SVM",
     page_icon="🌱",
     layout="centered",
 )
+
+def info_kelas() -> tuple[list, dict]:
+    """Kelas yang benar-benar ada di fitur.csv beserta jumlah citranya.
+
+    Membuat tampilan mengikuti data: selama busuk belum ada, aplikasi
+    jujur dua kelas; bila fitur.csv kelak berisi tiga kelas, pilihan
+    kelas asli dan peringatan ikut berubah tanpa mengubah kode.
+    """
+    if not FITUR_CSV.exists():
+        return [], {}
+    try:
+        kolom_kelas = pd.read_csv(FITUR_CSV, usecols=["kelas"])["kelas"]
+    except Exception:
+        return [], {}
+    jumlah = kolom_kelas.value_counts().to_dict()
+    return kelas_terurut(jumlah), jumlah
+
+
+KELAS_ADA, JUMLAH_KELAS = info_kelas()
+LABEL_ADA = [LABEL_TAMPIL.get(k, k) for k in KELAS_ADA]
+IKON_KELAS = {"Belum Matang": "🟡", "Matang": "⚪", "Busuk": "🟤"}
 
 # ---------- Kepala halaman ----------
 st.title("🌱 Klasifikasi Mutu Visual Tempe")
@@ -44,12 +67,16 @@ st.caption(
     "Sistem pendukung skripsi — Program Studi Informatika, "
     "UIN Prof. K.H. Saifuddin Zuhri Purwokerto"
 )
-st.warning(
-    "⚠️ **Status sementara:** baru dua kelas (Belum Matang dan Matang, "
-    "masing-masing 100 citra). Kelas Busuk belum dipakai, menunggu "
-    "keputusan pembimbing, jadi foto apa pun akan ditebak salah satu "
-    "dari dua kelas ini."
-)
+if "busuk" not in KELAS_ADA:
+    rincian = ", ".join(
+        f"{LABEL_TAMPIL.get(k, k)} {JUMLAH_KELAS.get(k, 0)} citra"
+        for k in KELAS_ADA) or "belum ada data fitur"
+    st.warning(
+        f"⚠️ **Status sementara:** baru {len(KELAS_ADA)} kelas "
+        f"({rincian}). Kelas Busuk belum dipakai, menunggu keputusan "
+        "pembimbing, jadi foto apa pun — termasuk bukan tempe — akan "
+        "ditebak salah satu dari kelas yang ada ini."
+    )
 
 with st.expander("ℹ️ Tentang metode & cara pakai", expanded=False):
     st.markdown(
@@ -88,10 +115,11 @@ with kolom_kelas[1]:
         "Permukaan tertutup miselium putih bersih secara merata, "
         "tekstur kompak dan padat, butiran kedelai tertutup rapat."
     )
-st.caption(
-    "Kelas ketiga pada proposal, Busuk (kusam kecokelatan/bercak hitam, "
-    "lembek), belum dipakai — menunggu keputusan pembimbing."
-)
+if "busuk" not in KELAS_ADA:
+    st.caption(
+        "Kelas ketiga pada proposal, Busuk (kusam kecokelatan/bercak "
+        "hitam, lembek), belum dipakai — menunggu keputusan pembimbing."
+    )
 
 
 def latih_dari_fitur_csv(skenario: str) -> dict:
@@ -110,7 +138,7 @@ def latih_dari_fitur_csv(skenario: str) -> dict:
         hasil[nama_model] = {
             "pipeline": model,
             "fitur": KOLOM_FITUR,
-            "kelas": sorted(y_latih.unique()),
+            "kelas": kelas_terurut(y_latih.unique()),
         }
     return hasil
 
@@ -126,8 +154,21 @@ def muat_model(skenario: str) -> dict:
     akhiran = skenario.replace(":", "_")
     paths = {nama: MODEL_DIR / f"{nama}_{akhiran}.joblib"
              for nama in ("KNN", "SVM")}
-    if all(path.exists() for path in paths.values()):
-        return {nama: joblib.load(path) for nama, path in paths.items()}
+    # Model tersimpan hanya dipakai bila tidak lebih lama dari
+    # fitur.csv; bila fitur diperbarui, model lama bisa tidak lagi
+    # cocok dengan tabel hasil evaluasi.
+    fitur_mtime = FITUR_CSV.stat().st_mtime if FITUR_CSV.exists() else 0
+    if all(path.exists() and path.stat().st_mtime >= fitur_mtime
+           for path in paths.values()):
+        try:
+            paket = {nama: joblib.load(path)
+                     for nama, path in paths.items()}
+            if all(p.get("fitur") == KOLOM_FITUR
+                   and p.get("kelas") == KELAS_ADA
+                   for p in paket.values()):
+                return paket
+        except Exception:
+            pass  # berkas model rusak/tidak cocok -> latih ulang
     return latih_dari_fitur_csv(skenario)
 
 
@@ -142,13 +183,20 @@ st.sidebar.header("Pengaturan Demo")
 skenario = st.sidebar.selectbox(
     "Skenario pembagian data (latih:uji)", list(SKENARIO),
     help="Proporsi data latih dan data uji sesuai proposal Bab III.")
-kelas_pilihan = ["Tidak diketahui", "Belum Matang", "Matang"]
+kelas_pilihan = ["Tidak diketahui", *LABEL_ADA]
 kelas_asli = st.sidebar.selectbox("Kelas asli foto (opsional)",
                                   kelas_pilihan)
 st.sidebar.caption(
-    "Model dilatih dari fitur HSV+GLCM 200 citra sementara "
-    "(100 Belum Matang + 100 Matang)."
+    "Model dilatih dari fitur HSV+GLCM "
+    f"{sum(JUMLAH_KELAS.values())} citra sementara ("
+    + " + ".join(f"{JUMLAH_KELAS[k]} {LABEL_TAMPIL.get(k, k)}"
+                 for k in KELAS_ADA) + ")."
 )
+if not KELAS_ADA:
+    st.error(
+        "fitur/fitur.csv belum ada atau tidak terbaca. Jalankan "
+        "python pipeline.py dulu untuk membuat tabel fitur.")
+    st.stop()
 model_semua = muat_model(skenario)
 
 # ---------- Unggah & hasil ----------
@@ -161,14 +209,26 @@ if berkas is None:
     st.info("Unggah foto tempe untuk memulai klasifikasi. "
             "Hasil tebakan KNN dan SVM akan tampil berdampingan di sini.")
 else:
-    data = np.frombuffer(berkas.getvalue(), np.uint8)
-    try:
-        bgr = cv2.imdecode(data, cv2.IMREAD_COLOR) if data.size else None
-    except cv2.error:
-        bgr = None
-    if bgr is None:
-        st.error("Berkas tidak bisa dibaca sebagai gambar.")
+    isi = berkas.getvalue()
+    bgr, pesan_error = None, None
+    if len(isi) > MAKS_UKURAN_BERKAS:
+        pesan_error = (
+            f"Berkas terlalu besar ({len(isi) / 1_048_576:.1f} MB). "
+            f"Maksimal {MAKS_UKURAN_BERKAS // 1_048_576} MB; "
+            "kecilkan dulu fotonya.")
     else:
+        try:
+            bgr = dekode_citra_bytes(isi)
+        except CitraTidakValid as galat:
+            pesan_error = str(galat)
+    if bgr is None:
+        st.error(pesan_error or "Berkas tidak bisa dibaca sebagai gambar.")
+    else:
+        if min(bgr.shape[:2]) < MIN_SISI_DISARANKAN:
+            st.warning(
+                f"Gambar sangat kecil ({bgr.shape[1]}×{bgr.shape[0]} "
+                "piksel), hasil tebakan di bawah sangat tidak andal. "
+                "Unggah foto yang lebih besar dan jelas.")
         kolom_foto, kolom_hasil = st.columns([1, 1])
         with kolom_foto:
             st.image(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB),
@@ -183,7 +243,7 @@ else:
         with kolom_hasil:
             st.markdown(f"**Hasil klasifikasi (skenario {skenario})**")
             for nama in ("KNN", "SVM"):
-                ikon = "🟡" if tebakan[nama] == "Belum Matang" else "⚪"
+                ikon = IKON_KELAS.get(tebakan[nama], "🌱")
                 st.metric(label=f"Tebakan {nama}",
                           value=f"{ikon} {tebakan[nama]}")
                 if kelas_asli != "Tidak diketahui":
@@ -197,6 +257,12 @@ else:
                 st.success("🤝 KNN dan SVM menebak kelas yang sama.")
             else:
                 st.warning("⚖️ KNN dan SVM menebak kelas yang berbeda.")
+            st.caption(
+                "Sistem selalu memilih salah satu kelas yang ada dan "
+                "tidak dapat menolak foto bukan tempe"
+                + ("" if "busuk" in KELAS_ADA else
+                   " atau tempe busuk")
+                + "; tebakan ini bukan kepastian mutu.")
         with st.expander("🔢 Nilai fitur HSV dan GLCM foto ini"):
             st.dataframe(nilai.round(4).T.rename(columns={0: "nilai"}),
                          width='stretch')
@@ -213,6 +279,10 @@ if tabel is None:
     st.warning("hasil/perbandingan.csv belum ada. Jalankan python pipeline.py")
 else:
     tampil = tabel[tabel["skenario"] == skenario].drop(columns=["skenario"])
+    if tampil.empty:
+        st.warning(
+            f"hasil/perbandingan.csv tidak memuat skenario {skenario}. "
+            "Jalankan ulang python pipeline.py.")
     kolom_metrik = st.columns(2)
     for kolom, (_, baris) in zip(kolom_metrik, tampil.iterrows()):
         with kolom:

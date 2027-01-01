@@ -9,7 +9,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 
-from config import KOLOM_FITUR, SEED
+from config import KELAS, KOLOM_FITUR, SEED
 
 
 def buat_model() -> dict:
@@ -87,3 +87,13 @@ def bagi_data(df: pd.DataFrame, proporsi_uji: float, seed: int = SEED):
 
 def xy(df: pd.DataFrame):
     return df[KOLOM_FITUR], df["kelas"]
+
+
+def kelas_terurut(kelas_ada) -> list:
+    """Kelas yang ada, diurutkan mengikuti urutan proposal (config.KELAS).
+
+    Dipakai pipeline, simpan_model, dan aplikasi agar metadata kelas
+    pada model konsisten (bukan urutan alfabet).
+    """
+    ada = set(kelas_ada)
+    return [k for k in KELAS if k in ada] + sorted(ada - set(KELAS))

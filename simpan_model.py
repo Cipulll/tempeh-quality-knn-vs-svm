@@ -9,7 +9,7 @@ import joblib
 import pandas as pd
 
 from config import FITUR_CSV, KOLOM_FITUR, MODEL_DIR, SKENARIO
-from model import bagi_data, buat_model, xy
+from model import bagi_data, buat_model, kelas_terurut, xy
 
 
 def main() -> None:
@@ -17,6 +17,16 @@ def main() -> None:
         raise SystemExit(
             f"{FITUR_CSV} tidak ditemukan. Jalankan pipeline.py dulu.")
     df = pd.read_csv(FITUR_CSV)
+    kolom_hilang = [c for c in ["kelas", "grup", *KOLOM_FITUR]
+                    if c not in df.columns]
+    if kolom_hilang:
+        raise SystemExit(
+            f"{FITUR_CSV} tidak lengkap, kolom hilang: {kolom_hilang}. "
+            "Jalankan pipeline.py untuk membuat ulang.")
+    if df["kelas"].nunique() < 2:
+        raise SystemExit(
+            "fitur.csv hanya berisi satu kelas; klasifikasi "
+            "membutuhkan minimal dua kelas.")
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
     for skenario, proporsi_uji in SKENARIO.items():
         latih, _uji = bagi_data(df, proporsi_uji)
@@ -25,7 +35,7 @@ def main() -> None:
             model.fit(x_latih, y_latih)
             tujuan = MODEL_DIR / f"{nama_model}_{skenario.replace(':', '_')}.joblib"
             joblib.dump({"pipeline": model, "fitur": KOLOM_FITUR,
-                         "kelas": sorted(y_latih.unique())}, tujuan)
+                         "kelas": kelas_terurut(y_latih.unique())}, tujuan)
             print(f"[ok] {tujuan.name} dilatih dari {len(latih)} data")
     print("Selesai. Jalankan aplikasi: streamlit run app.py")
 
