@@ -62,13 +62,16 @@ python -m venv venv
 # Windows: venv\Scripts\activate
 # Linux/macOS: source venv/bin/activate
 pip install -r requirements.txt
-python simpan_model.py
 streamlit run app.py
 ```
 
-Aplikasi terbuka di http://localhost:8501. `simpan_model.py` membuat
-model dari `fitur/fitur.csv`, jadi aplikasi bisa berjalan tanpa foto
-dataset.
+Aplikasi terbuka di http://localhost:8501. Berkas `model/*.joblib`
+tidak disimpan di repo; bila belum ada, `app.py` melatih model ulang
+secara otomatis dari `fitur/fitur.csv` (logika yang sama dengan
+`simpan_model.py`), jadi aplikasi bisa berjalan tanpa foto dataset
+dan siap deploy ke Streamlit Community Cloud (main file `app.py`).
+`simpan_model.py` tetap bisa dijalankan manual bila ingin berkas
+model tersimpan di lokal.
 
 ## Menjalankan ulang pipeline dari foto
 
